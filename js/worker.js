@@ -31,7 +31,8 @@ const DL = { lo: 0.26, hi: 0.80, got: {}, total: {} };
 const progress = (label, frac) => post({ type: 'progress', label, frac });
 async function fetchBytes(url, label, expect) {
   const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  const total = Number(r.headers.get('content-length')) || expect;
+  // a compressed response (GitHub Pages gzips) gives the COMPRESSED Content-Length but streams decompressed bytes
+  const total = (!r.headers.get('content-encoding') && Number(r.headers.get('content-length'))) || expect;
   DL.total[label] = total; DL.got[label] = 0;
   if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); DL.got[label] = total; return b; }
   const reader = r.body.getReader(), parts = []; let n = 0, last = 0;
@@ -143,6 +144,7 @@ async function init(base, pol = 'policy') {
   const loadMujoco = (await import(MUJOCO_URL)).default;
   mj = await loadMujoco();
   progress('downloading the scene and the policy', DL.lo);
+  DL.total = { scene: 6.3e6, policy: 23.1e6 }; DL.got = { scene: 0, policy: 0 };   // both registered up front
   const [mjb, onnx] = await Promise.all([fetchBytes(base + 'assets/scene.mjb', 'scene', 6.3e6), fetchBytes(base + `assets/${pol}.onnx`, 'policy', 23.1e6)]);
   progress(`downloaded ${((mjb.length + onnx.length) / 1e6).toFixed(1)} MB`, DL.hi);
   spec = await (await fetch(base + 'assets/spec.json')).json();
