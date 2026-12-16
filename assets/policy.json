@@ -1,0 +1,80 @@
+{
+ "adapters": [
+  {
+   "name": "final",
+   "checkpoint": "output/mujoco_ft/adapter_mujoco12_20261126/train/model.pt",
+   "sha256": "230cee2dabea66d3b6723452e1d15714a860dacf1eb7e526fd20b4ddb25fe781"
+  }
+ ],
+ "edge_map": {
+  "dribble:shoot": "final",
+  "dribble:pass": "final",
+  "dribble:stop": "final",
+  "stop:dribble": "final",
+  "trap:dribble": "final",
+  "getup:dribble": "final",
+  "offball:dribble": "final",
+  "shoot:offball": "final",
+  "pass:offball": "final",
+  "getup:offball": "final",
+  "header:offball": "final",
+  "dribble:offball": "final"
+ },
+ "edge_index": {
+  "dribble:shoot": 0,
+  "dribble:pass": 0,
+  "dribble:stop": 0,
+  "stop:dribble": 0,
+  "trap:dribble": 0,
+  "getup:dribble": 0,
+  "offball:dribble": 0,
+  "shoot:offball": 0,
+  "pass:offball": 0,
+  "getup:offball": 0,
+  "header:offball": 0,
+  "dribble:offball": 0
+ },
+ "student": "/projects/vig/xiaogangp/projects/PhysicsSoccer/output/mujoco_ft/adapter_mujoco12_20261126/student.pt",
+ "student_sha256": "de9701421537a4f981423c37ee056d9f9f95f71f8341a8a0bb911fe76fa59431",
+ "onnx_sha256": "eb633c2746576fa2279462220279750f226f588f0249fc5818cc066840b1be75",
+ "golden": {
+  "final=/tmp/claude-100259/-projects-vig-xiaogangp-projects-PhysicsSoccer/9bfd323a-43e8-4411-b06d-bdb8bc7c6520/scratchpad/v7/golden_dribble.npz": {
+   "gate_off_rows": 842,
+   "gate_off_max_err": 6.258487701416016e-07,
+   "gate_on_rows": 354,
+   "gate_on_max_err": 7.525086402893066e-07,
+   "logits_max_err": 3.0517578125e-05,
+   "all_adapters_vs_torch_max_err": 7.003545761108398e-07
+  },
+  "final=/tmp/claude-100259/-projects-vig-xiaogangp-projects-PhysicsSoccer/9bfd323a-43e8-4411-b06d-bdb8bc7c6520/scratchpad/v7/golden_stop.npz": {
+   "gate_off_rows": 572,
+   "gate_off_max_err": 5.960464477539062e-07,
+   "gate_on_rows": 1094,
+   "gate_on_max_err": 9.238719940185547e-07,
+   "logits_max_err": 5.340576171875e-05,
+   "all_adapters_vs_torch_max_err": 8.195638656616211e-07
+  },
+  "final=/tmp/claude-100259/-projects-vig-xiaogangp-projects-PhysicsSoccer/9bfd323a-43e8-4411-b06d-bdb8bc7c6520/scratchpad/v7/golden8_offball.npz": {
+   "gate_off_rows": 1072,
+   "gate_off_max_err": 5.960464477539062e-07,
+   "gate_on_rows": 536,
+   "gate_on_max_err": 7.152557373046875e-07,
+   "logits_max_err": 3.0517578125e-05,
+   "all_adapters_vs_torch_max_err": 5.513429641723633e-07
+  },
+  "final=/tmp/claude-100259/-projects-vig-xiaogangp-projects-PhysicsSoccer/9bfd323a-43e8-4411-b06d-bdb8bc7c6520/scratchpad/v7/golden8_getup.npz": {
+   "gate_off_rows": 966,
+   "gate_off_max_err": 5.960464477539062e-07,
+   "gate_on_rows": 524,
+   "gate_on_max_err": 6.435438990592957e-07,
+   "logits_max_err": 3.814697265625e-05,
+   "all_adapters_vs_torch_max_err": 7.748603820800781e-07
+  }
+ },
+ "obs_dim": 185,
+ "ctx_dim": 80,
+ "action_dim": 28,
+ "num_adapters": 1,
+ "exit_min_s": 0.2,
+ "control_dt": 0.016666666666666666
+}

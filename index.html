@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>MESSI Live Demo</title>
+<style>
+  /* white / black, to match the studio renders (#F5F5F7 backdrop) */
+  :root { --panel: rgba(255, 255, 255, 0.86); --text: #1d1d1f; --muted: #6e6e73; --accent: #1d1d1f; --on: #1d1d1f; --off: #c7c7cc;
+          --line: rgba(0, 0, 0, 0.08); }
+  html, body { margin: 0; height: 100%; background: #F5F5F7; color: var(--text); font: 14px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  /* a canvas is a replaced element: inset alone does not stretch it, it would show at its pixel size (2x on Retina) */
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px;
+           backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06); }
+  #hud { top: 12px; left: 12px; min-width: 220px; }
+  #hud h1 { font-size: 15px; margin: 0 0 6px; letter-spacing: .01em; font-weight: 700; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .badge { padding: 2px 9px; border-radius: 999px; background: var(--text); color: #fff; font-weight: 600; text-transform: uppercase; font-size: 11.5px; letter-spacing: .05em; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--off); }
+  .dot.on { background: var(--on); box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.12); }
+  #log { font-size: 12px; color: var(--muted); max-height: 7.5em; overflow: hidden; margin-top: 6px; }
+  #keys { bottom: 12px; left: 12px; right: 400px; font-size: 12px; color: var(--muted); line-height: 1.9; }
+  #keys b { color: #fff; background: var(--text); border-radius: 4px; padding: 0 5px; margin-right: 2px; font-weight: 600; }
+  #note { bottom: 12px; right: 12px; max-width: 360px; font-size: 11.5px; color: var(--muted); }
+  #note b { color: var(--text); }
+  #goal { position: fixed; top: 28%; width: 100%; text-align: center; font-size: 72px; font-weight: 800; letter-spacing: .06em; color: var(--accent);
+          text-shadow: 0 2px 18px rgba(255, 255, 255, 0.9); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; background: #F5F5F7; z-index: 10; }
+  #loading div { text-align: center; color: var(--muted); }
+  #err { color: #c62828; white-space: pre-wrap; font-size: 12px; max-width: 80vw; }
+  select, button { background: #fff; color: var(--text); border: 1px solid #d2d2d7; border-radius: 6px; padding: 2px 6px; font: inherit; }
+  /* home: mode select */
+  #home { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(245, 245, 247, 0.9);
+          backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+  #home .inner { text-align: center; max-width: 820px; padding: 24px; }
+  #home h2 { font-size: 40px; margin: 0 0 4px; letter-spacing: .01em; }
+  #home .sub { color: var(--muted); margin-bottom: 30px; }
+  #home .cards { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+  .card { width: 300px; text-align: left; padding: 22px 22px 20px; border-radius: 16px; background: #fff; border: 1px solid var(--line);
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06); cursor: pointer; transition: transform .15s, box-shadow .15s; font: inherit; color: var(--text); }
+  .card:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.1); }
+  .card:disabled { opacity: .45; cursor: wait; }
+  .card .t { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  .card .d { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .card .k { margin-top: 12px; font-size: 12px; color: var(--muted); }
+  #homeStatus { margin-top: 22px; color: var(--muted); font-size: 13px; min-height: 1.4em; }
+  /* penalty panel */
+  #penalty { right: 12px; bottom: 12px; width: min(380px, calc(100vw - 24px)); display: none; }
+  #penalty .grid { display: grid; grid-template-columns: 1fr; gap: 8px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid #d2d2d7; border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 4px 12px; background: #fff; }
+  .seg button.on { background: var(--text); color: #fff; }
+  .sl { display: grid; grid-template-columns: 74px 1fr 64px; align-items: center; gap: 8px; font-size: 13px; }
+  .sl span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+  input[type=range] { width: 100%; accent-color: #1d1d1f; }
+  #penShoot { padding: 6px 18px; background: var(--text); color: #fff; border: 0; border-radius: 8px; font-weight: 700; letter-spacing: .04em; }
+  #penScore { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #penHint { font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+  #menuBtn { margin-left: 6px; }
+  @media (max-width: 900px) { #note { display: none; } #keys { right: 12px; font-size: 11px; } #penalty .grid { grid-template-columns: 1fr; } }
+  /* ---------------- touch (phones / tablets; ?touch=1 forces it): joystick + buttons, compact HUD */
+  body.touch, body.touch #view { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.touch #keys, body.touch #note, body.touch #log, body.touch #hud .row:nth-of-type(2), body.touch #hud .row:nth-of-type(3) { display: none !important; }
+  body.touch #hud { top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); min-width: 0; padding: 6px 10px; }
+  body.touch #hud h1 { font-size: 13px; margin: 0 0 2px; }
+  body.touch #hud h1 #build { display: none; }
+  #touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 6; }
+  body.touch.mode-free #touch { display: block; }
+  #stick { position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom));
+           width: 150px; height: 150px; border-radius: 50%; background: rgba(255,255,255,0.55); border: 1px solid rgba(0,0,0,0.10);
+           box-shadow: 0 6px 24px rgba(0,0,0,0.08); pointer-events: auto; touch-action: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #stick .ring { position: absolute; inset: 10%; border-radius: 50%; border: 1px dashed rgba(0,0,0,0.18); }
+  #knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
+          background: #1d1d1f; box-shadow: 0 4px 14px rgba(0,0,0,0.25); transition: background .15s; }
+  #knob.sprint { background: #000; box-shadow: 0 0 0 6px rgba(0,0,0,0.12), 0 4px 14px rgba(0,0,0,0.3); }
+  #btns { position: absolute; right: calc(18px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom));
+          width: 210px; height: 190px; pointer-events: none; }
+  .tbtn { position: absolute; pointer-events: auto; touch-action: manipulation; border-radius: 50%; border: 1px solid rgba(0,0,0,0.12);
+          background: rgba(255,255,255,0.82); color: var(--text); font: 700 12px/1.1 inherit; letter-spacing: .04em; text-transform: uppercase;
+          box-shadow: 0 6px 20px rgba(0,0,0,0.10); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .tbtn.down { transform: scale(0.94); background: #e8e8ed; }
+  #tShoot { right: 0; bottom: 0; width: 104px; height: 104px; background: #1d1d1f; color: #fff; font-size: 15px; }
+  #tShoot.down { background: #000; }
+  #tStop { right: 118px; bottom: 6px; width: 70px; height: 70px; }
+  #tFace { right: 112px; bottom: 92px; width: 66px; height: 66px; font-size: 10.5px; }
+  #tFace.on { background: #1d1d1f; color: #fff; }
+  #tTech { right: 18px; bottom: 120px; width: 66px; height: 66px; font-size: 10px; }
+  /* penalty on touch: a bottom sheet with large controls */
+  body.touch #penalty { left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); width: auto;
+                        bottom: calc(8px + env(safe-area-inset-bottom)); transform: none; padding: 10px 12px; }
+  /* two rows: [score + SHOOT | foot | technique] / [power | direction | height]; the scene renders above it (view offset) */
+  body.touch #penalty .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 14px; }
+  body.touch #penalty .row { margin: 0; gap: 6px; }
+  body.touch #penHint { display: none; }
+  body.touch .seg button { padding: 7px 12px; font-size: 13px; }
+  body.touch #penShoot { padding: 9px 18px; font-size: 15px; border-radius: 10px; }
+  body.touch #penScore { font-size: 18px; }
+  body.touch input[type=range] { height: 26px; }
+  body.touch .sl { grid-template-columns: 60px minmax(0, 1fr) 66px; gap: 6px; font-size: 12px; }
+  @media (orientation: portrait) { body.touch #penalty .grid { grid-template-columns: 1fr; } }
+  #rotate { display: none; position: fixed; left: 50%; top: calc(92px + env(safe-area-inset-top)); white-space: nowrap; transform: translateX(-50%); z-index: 7;
+            background: var(--text); color: #fff; padding: 7px 12px; border-radius: 999px; font-size: 12px; pointer-events: auto; }
+  @media (orientation: portrait) { body.touch.mode-free #rotate:not(.hide), body.touch.mode-penalty #rotate:not(.hide) { display: block; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" class="panel">
+  <h1>MESSI · live in your browser <span id="build" style="font-weight:400;color:var(--muted);font-size:11px"></span>
+    <button id="menuBtn" title="back to the mode select">Menu</button></h1>
+  <div class="row">skill <span id="skill" class="badge">–</span> <span id="pending" style="color:var(--muted)"></span>
+    <span id="slow" style="color:#c62828;font-size:11px"></span></div>
+  <div class="row"><span id="gate" class="dot"></span> transition adapter <span id="gateText" style="color:var(--muted)">idle</span></div>
+  <div class="row">adapter
+    <button id="adapterBtn">on</button>
+    shot <select id="tech"><option value="0">instep</option><option value="1">inside</option></select>
+  </div>
+  <div id="log"></div>
+</div>
+<div id="keys" class="panel">
+  <b>W A S D</b> / arrows dribble direction (screen) · <span id="idleHint" style="display:none">no key: leave the ball and stand · off the ball WASD moves, <b>Q</b> (hold) keeps the facing: back-pedal / side-step · reach the ball facing it to dribble ·</span>
+  <b>Shift</b> faster · <b>Space</b> shoot · <b>C</b> stop the ball ·
+  <b>1</b>/<b>2</b> instep / inside · <b>T</b> adapter on/off · <b>R</b> reset · wheel: zoom
+</div>
+<div id="note" class="panel">
+  The physics runs in your browser (MuJoCo 3.12 WASM); the controller is the distilled student with the
+  transition adapter. <b>For this demo the policies were fine-tuned in MuJoCo</b>; the paper's results use
+  Isaac Lab (PhysX). Shots go along the dribble direction, so steer toward the goal first.
+</div>
+<div id="penalty" class="panel">
+  <div class="grid">
+    <div class="row" style="justify-content:space-between"><span><span style="color:var(--muted)">goals</span> &nbsp;<span id="penScore">0 / 0</span></span>
+      <button id="penShoot">SHOOT</button></div>
+    <div class="row">foot <span class="seg" id="penFoot"><button data-v="1">Left</button><button data-v="0" class="on">Right</button></span></div>
+    <div class="row">technique <span class="seg" id="penTech"><button data-v="0" class="on">Instep</button><button data-v="1">Inside</button></span></div>
+    <label class="sl"><span>power</span><input id="penPower" type="range" step="0.5"><span id="penPowerV"></span></label>
+    <label class="sl"><span>direction</span><input id="penDir" type="range" step="0.5"><span id="penDirV"></span></label>
+    <label class="sl"><span>height</span><input id="penElev" type="range" step="0.5"><span id="penElevV"></span></label>
+    <div id="penHint"><b>Space</b> shoot · <b>←/→</b> direction · <b>↑/↓</b> height · <b>[ ]</b> power · <b>F</b> foot · <b>1</b>/<b>2</b> technique.
+      Ranges are the shoot skill's trained command envelope.</div>
+  </div>
+</div>
+<div id="home"><div class="inner">
+  <h2>MESSI</h2>
+  <div class="sub">A physics-based soccer controller, live in your browser</div>
+  <div class="cards">
+    <button class="card" id="modeFree" disabled><div class="t">Free play</div>
+      <div class="d">Dribble around the court, leave the ball and move off it, stop it, get up after a fall, and shoot when you are ready.</div>
+      <div class="k">WASD · Shift · Q · Space · C</div></button>
+    <button class="card" id="modePenalty" disabled><div class="t">Penalty</div>
+      <div class="d">Spot kick from the 6 m mark, seen from behind the player. Pick the foot and the technique, set power, direction and height, then shoot.</div>
+      <div class="k">sliders · ←/→ · ↑/↓ · Space</div></button>
+  </div>
+  <div id="homeStatus">loading physics and policy…</div>
+</div></div>
+<div id="touch">
+  <div id="stick"><div class="ring"></div><div id="knob"></div></div>
+  <div id="btns">
+    <button class="tbtn" id="tShoot">Shoot</button>
+    <button class="tbtn" id="tStop">Stop</button>
+    <button class="tbtn" id="tFace">Hold<br>facing</button>
+    <button class="tbtn" id="tTech">Instep</button>
+  </div>
+</div>
+<div id="rotate">Turn your phone sideways for a wider view · tap to hide</div>
+<div id="goal">GOAL!</div>
+<div id="loading"><div><div style="font-size:18px;color:#1d1d1f;margin-bottom:8px">Loading physics and policy…</div>
+  <div id="progress">starting</div><div id="err"></div></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
