@@ -14,6 +14,7 @@ let running = false, speed = 1.0, adapterOn = true, eight = false;
 // Modes (home screen, js/main.js): 'free' = the court as before; 'penalty' = native shoot from the futsal 6 m mark.
 // paused: the menu is up, or a penalty is being aimed (the run-up start is held still until the user shoots).
 let mode = 'free', paused = true, shootStarts = null, penFallAt = null;
+let hold = false;   // the page's "rotate to landscape" overlay is up (phones): freeze the game, keep mode and aim
 const pen = { foot: 0, technique: 0, placed: null, aiming: true };
 const SPOT = [GOAL_X - PENALTY_D, 0];   // the regulation spot, 11 m
 const input = { dir: null, sprint: false, lock: false };
@@ -24,10 +25,27 @@ const IDLE_S = 0.5;
 let lastDirT = 0;
 const post = (m, t) => self.postMessage(m, t || []);
 
-async function fetchBytes(url, label) {
-  post({ type: 'progress', label });
+// Loading progress for the page's bar: frac in [0, 1] at each milestone; the two large downloads (scene, policy) report
+// their bytes in between (DL_SPAN of the bar). Without a Content-Length the expected size is used.
+const DL = { lo: 0.26, hi: 0.80, got: {}, total: {} };
+const progress = (label, frac) => post({ type: 'progress', label, frac });
+async function fetchBytes(url, label, expect) {
   const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return new Uint8Array(await r.arrayBuffer());
+  const total = Number(r.headers.get('content-length')) || expect;
+  DL.total[label] = total; DL.got[label] = 0;
+  if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); DL.got[label] = total; return b; }
+  const reader = r.body.getReader(), parts = []; let n = 0, last = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    parts.push(value); n += value.length; DL.got[label] = Math.min(n, total);
+    if (performance.now() - last > 80) {
+      last = performance.now();
+      const got = Object.values(DL.got).reduce((a, b) => a + b, 0), tot = Object.values(DL.total).reduce((a, b) => a + b, 0);
+      progress(`downloading ${(got / 1e6).toFixed(1)} / ${(tot / 1e6).toFixed(1)} MB`, DL.lo + (DL.hi - DL.lo) * Math.min(got / tot, 1));
+    }
+  }
+  const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
 }
 
 function geomInfo() {
@@ -118,20 +136,24 @@ function resetScene(kind = 'dribble', reason = 'start') {
 
 async function init(base, pol = 'policy') {
   if (!/^[A-Za-z0-9_\/.-]+$/.test(pol) || pol.includes('..')) pol = 'policy';   // ?policy=dev/policy8_smoke (assets-relative)
+  progress('loading the policy runtime', 0.02);
   const ortMod = await import(ORT_URL);
   ortMod.env.wasm.wasmPaths = ORT_WASM; ortMod.env.wasm.numThreads = 1;
-  post({ type: 'progress', label: 'MuJoCo' });
+  progress('loading MuJoCo', 0.10);
   const loadMujoco = (await import(MUJOCO_URL)).default;
   mj = await loadMujoco();
-  const [mjb, onnx] = await Promise.all([fetchBytes(base + 'assets/scene.mjb', 'scene'), fetchBytes(base + `assets/${pol}.onnx`, 'policy')]);
+  progress('downloading the scene and the policy', DL.lo);
+  const [mjb, onnx] = await Promise.all([fetchBytes(base + 'assets/scene.mjb', 'scene', 6.3e6), fetchBytes(base + `assets/${pol}.onnx`, 'policy', 23.1e6)]);
+  progress(`downloaded ${((mjb.length + onnx.length) / 1e6).toFixed(1)} MB`, DL.hi);
   spec = await (await fetch(base + 'assets/spec.json')).json();
   const meta = await (await fetch(base + `assets/${pol}.json`)).json();
   inits = await (await fetch(base + 'assets/init_states.json')).json();
   shootStarts = (await (await fetch(base + 'assets/shoot_starts.json')).json()).starts;
   const vfs = new mj.MjVFS(); vfs.addBuffer('scene.mjb', mjb);
   model = mj.MjModel.from_binary_path('scene.mjb', vfs);
-  post({ type: 'progress', label: 'policy session' });
+  progress('preparing the policy', 0.84);
   policy = await Policy.create(ortMod, onnx, spec, meta);
+  progress('building the scene', 0.95);
   sim = new Sim(mj, model, spec);
   eight = policy.hasEdge('dribble', 'offball');   // the eight-skill export (offball, getup); the 3-edge one has neither
   ctrl = new Controller(mj, sim, policy, spec, { adapter: adapterOn, getup: eight });
@@ -172,7 +194,7 @@ async function loop() {
     let n = 0;
     const t0 = performance.now();
     while (simT < target && n < 4) {
-      if (paused) { simT = target; break; }
+      if (paused || hold) { simT = target; break; }
       const dir = mode === 'free' ? wallSafe(input.dir) : null;   // penalty: the keys aim, they do not steer
       if (dir && ctrl.fallenAt === null) {
         lastDirT = ctrl.time;
@@ -230,6 +252,7 @@ self.onmessage = async (e) => {
       pen.foot = m.foot; pen.technique = m.technique; if (mode === 'penalty' && pen.aiming) setupPenalty('penalty');
     }
     else if (m.type === 'penalty_shoot') shootPenalty(m);
+    else if (m.type === 'hold') hold = !!m.on;
     else if (m.type === 'shoot') {
       const shot = { kind: 'shoot', technique: m.technique ?? 0, foot: m.foot ?? null };
       // from offball: run to the ball, dribble (1 s dwell, as every dribble -> shoot handover), then shoot

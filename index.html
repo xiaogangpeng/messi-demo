@@ -100,9 +100,24 @@
   body.touch input[type=range] { height: 26px; }
   body.touch .sl { grid-template-columns: 60px minmax(0, 1fr) 66px; gap: 6px; font-size: 12px; }
   @media (orientation: portrait) { body.touch #penalty .grid { grid-template-columns: 1fr; } }
-  #rotate { display: none; position: fixed; left: 50%; top: calc(92px + env(safe-area-inset-top)); white-space: nowrap; transform: translateX(-50%); z-index: 7;
-            background: var(--text); color: #fff; padding: 7px 12px; border-radius: 999px; font-size: 12px; pointer-events: auto; }
-  @media (orientation: portrait) { body.touch.mode-free #rotate:not(.hide), body.touch.mode-penalty #rotate:not(.hide) { display: block; } }
+  /* loading bar on the home screen */
+  #homeBar { width: min(420px, 80vw); height: 6px; margin: 22px auto 0; border-radius: 999px; background: #e3e3e8; overflow: hidden; }
+  #homeBar div { height: 100%; width: 0%; border-radius: 999px; background: var(--text); transition: width .25s linear; }
+  #homeBar.done { opacity: 0; transition: opacity .6s .3s; }
+  #homeStatus { margin-top: 10px; font-variant-numeric: tabular-nums; }
+  .card .kt { display: none; } body.touch .card .kt { display: inline; } body.touch .card .kb { display: none; }
+  #homePhone { display: none; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+  body.touch #homePhone { display: block; }
+  /* phones: the game is landscape only; in portrait a full-screen overlay asks to rotate (the sim is held meanwhile) */
+  #landscape { display: none; position: fixed; inset: 0; z-index: 30; background: #F5F5F7; color: var(--text);
+               place-items: center; text-align: center; padding: 24px; touch-action: none; }
+  #landscape.on { display: grid; }
+  #landscape .ph { width: 64px; height: 108px; margin: 0 auto 22px; border: 4px solid var(--text); border-radius: 14px; position: relative;
+                   animation: tilt 2.4s ease-in-out infinite; }
+  #landscape .ph::after { content: ''; position: absolute; left: 50%; bottom: 7px; width: 14px; height: 4px; margin-left: -7px; border-radius: 2px; background: var(--text); }
+  @keyframes tilt { 0%, 25% { transform: rotate(0deg); } 55%, 80% { transform: rotate(-90deg); } 100% { transform: rotate(0deg); } }
+  #landscape h3 { font-size: 22px; margin: 0 0 6px; }
+  #landscape p { margin: 0; color: var(--muted); font-size: 14px; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -154,12 +169,14 @@
   <div class="cards">
     <button class="card" id="modeFree" disabled><div class="t">Free play</div>
       <div class="d">Dribble around the court, leave the ball and move off it, stop it, get up after a fall, and shoot when you are ready.</div>
-      <div class="k">WASD · Shift · Q · Space · C</div></button>
+      <div class="k"><span class="kb">WASD · Shift · Q · Space · C</span><span class="kt">joystick · Shoot · Stop · Hold facing</span></div></button>
     <button class="card" id="modePenalty" disabled><div class="t">Penalty</div>
-      <div class="d">Spot kick from the 6 m mark, seen from behind the player. Pick the foot and the technique, set power, direction and height, then shoot.</div>
-      <div class="k">sliders · ←/→ · ↑/↓ · Space</div></button>
+      <div class="d">Spot kick from the penalty spot (11 m), seen from behind the player. Pick the foot and the technique, set power, direction and height, then shoot.</div>
+      <div class="k"><span class="kb">sliders · click the goal · ←/→ · ↑/↓ · Space</span><span class="kt">sliders · tap the goal to aim · Shoot</span></div></button>
   </div>
+  <div id="homeBar"><div></div></div>
   <div id="homeStatus">loading physics and policy…</div>
+  <div id="homePhone">On a phone, play in landscape.</div>
 </div></div>
 <div id="touch">
   <div id="stick"><div class="ring"></div><div id="knob"></div></div>
@@ -170,7 +187,7 @@
     <button class="tbtn" id="tTech">Instep</button>
   </div>
 </div>
-<div id="rotate">Turn your phone sideways for a wider view · tap to hide</div>
+<div id="landscape"><div><div class="ph"></div><h3>Rotate your phone</h3><p>MESSI plays in landscape.<br>Turn your phone sideways to continue.</p></div></div>
 <div id="goal">GOAL!</div>
 <div id="loading"><div><div style="font-size:18px;color:#1d1d1f;margin-bottom:8px">Loading physics and policy…</div>
   <div id="progress">starting</div><div id="err"></div></div></div>

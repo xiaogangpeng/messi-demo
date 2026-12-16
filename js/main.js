@@ -223,16 +223,26 @@ let arrow = null;
 
 // ---------------------------------------------------------------- worker
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+// Loading bar: the worker reports milestones and download bytes (loadTarget); the shown value creeps on between reports
+// (virtual progress, at most 6 points past the last report and never past 99% before 'ready'), so it never looks stuck.
+let loadTarget = 0, loadShown = 0, loadLabel = 'starting', loadDone = false;
+const loadTimer = setInterval(() => {
+  const cap = loadTarget >= 1 ? 1 : Math.min(loadTarget + 0.06, 0.99);
+  loadShown = loadTarget >= 1 ? Math.min(loadShown + 0.08, 1) : loadShown + (cap - loadShown) * (loadShown < loadTarget ? 0.25 : 0.03);
+  $('homeBar').firstElementChild.style.width = `${(100 * loadShown).toFixed(1)}%`;
+  $('homeStatus').textContent = loadShown >= 0.999 ? 'ready' : `${loadLabel} · ${Math.floor(100 * loadShown)}%`;
+  if (loadShown >= 0.999 && !loadDone) { loadDone = true; $('homeBar').classList.add('done'); clearInterval(loadTimer); }
+}, 60);
 let latest = null, ready = false, adapterOn = true, goalShown = 0, lastBallX = 0, shotArmed = false, netCaught = false;
 const logLines = [];
 function log(msg) { logLines.unshift(msg); logLines.length = Math.min(logLines.length, 6); $('log').innerHTML = logLines.join('<br>'); }
 worker.onmessage = (e) => {
   const m = e.data;
-  if (m.type === 'progress') { $('progress').textContent = 'loading ' + m.label + '…'; $('homeStatus').textContent = 'loading ' + m.label + '…'; }
+  if (m.type === 'progress') { $('progress').textContent = m.label + '…'; loadLabel = m.label; if (m.frac !== undefined) loadTarget = Math.max(loadTarget, m.frac); }
   else if (m.type === 'error') { $('err').textContent = m.message; console.error(m.message); }
   else if (m.type === 'init') {
     buildBodies(m.geoms); ready = true; $('loading').style.display = 'none';
-    $('modeFree').disabled = false; $('modePenalty').disabled = false; $('homeStatus').textContent = 'ready';
+    $('modeFree').disabled = false; $('modePenalty').disabled = false; loadTarget = 1; loadLabel = 'ready';
     const h = location.hash.slice(1); if (h === 'free' || h === 'penalty') startMode(h);   // direct links: #free, #penalty
   }
   else if (m.type === 'perf') {   // one control step is 16.7 ms of game time; slower devices run the game in slow motion
@@ -342,7 +352,6 @@ if (TOUCH) document.body.classList.add('touch');
   press('tStop', () => send({ type: 'stop' }));
   press('tFace', () => { touchIn.lock = true; $('tFace').classList.add('on'); }, () => { touchIn.lock = false; $('tFace').classList.remove('on'); });
   press('tTech', () => { $('tech').value = String(1 - Number($('tech').value)); $('tTech').textContent = Number($('tech').value) ? 'Inside' : 'Instep'; });
-  $('rotate').addEventListener('click', () => $('rotate').classList.add('hide'));
   for (const ev of ['gesturestart', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });   // no page zoom
 }
 
@@ -350,8 +359,21 @@ if (TOUCH) document.body.classList.add('touch');
 let mode = 'menu', penShots = 0, penGoals = 0;
 function setModeClass(m) { document.body.classList.remove('mode-free', 'mode-penalty', 'mode-menu'); document.body.classList.add('mode-' + m); }
 setModeClass('menu');
+function lockLandscape() {   // Android Chrome: fullscreen + orientation lock; iOS Safari has neither, the overlay covers it
+  if (!TOUCH) return;
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  const lock = () => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {});
+  try { const p = req && !document.fullscreenElement ? req.call(el, { navigationUI: 'hide' }) : null; p && p.then ? p.then(lock, lock) : lock(); } catch (e) { lock(); }
+}
+let held = false;
+function checkLandscape() {   // phones in portrait during play: cover the game and hold the sim until rotated
+  const block = TOUCH && mode !== 'menu' && innerHeight > innerWidth;
+  $('landscape').classList.toggle('on', block);
+  if (block !== held) { held = block; send({ type: 'hold', on: block }); }
+}
+addEventListener('resize', checkLandscape); addEventListener('orientationchange', () => setTimeout(checkLandscape, 200));
 function startMode(m) {
-  mode = m; $('home').style.display = 'none'; setModeClass(m);
+  mode = m; $('home').style.display = 'none'; setModeClass(m); lockLandscape(); setTimeout(checkLandscape, 0);
   $('keys').style.display = m === 'free' ? '' : 'none'; $('penalty').style.display = m === 'penalty' ? 'block' : 'none';
   $('note').style.display = m === 'free' ? '' : 'none';
   if (m === 'penalty') { penShots = 0; penGoals = 0; updateScore(); penCam = null; applyTechnique(); }
@@ -361,7 +383,7 @@ function startMode(m) {
 }
 $('modeFree').onclick = () => startMode('free');
 $('modePenalty').onclick = () => startMode('penalty');
-$('menuBtn').onclick = () => { mode = 'menu'; setModeClass('menu'); send({ type: 'mode', mode: 'menu' }); $('home').style.display = 'grid'; history.replaceState(null, '', location.pathname + location.search); };
+$('menuBtn').onclick = () => { mode = 'menu'; setModeClass('menu'); checkLandscape(); send({ type: 'mode', mode: 'menu' }); $('home').style.display = 'grid'; history.replaceState(null, '', location.pathname + location.search); };
 
 // Penalty command: the shoot skill's trained envelope per technique (shoot teacher launch_technique_ranges):
 // instep 22-35 m/s, 0-20 deg up, +-15 deg; inside 16-26 m/s, 0-15 deg, +-20 deg. Direction is the offset from the goal
