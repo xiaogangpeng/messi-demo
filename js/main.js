@@ -139,12 +139,16 @@ function addGoal(gx, dir) {   // dir +1: net behind +x (our goal); posts r 0.04 
     const b2 = new THREE.Mesh(new THREE.CylinderGeometry(r, r, D, 8), frame); b2.rotation.z = Math.PI / 2; b2.position.set(gx + dir * D / 2, y, GOAL_H); scene.add(b2);
   }
 }
-// The studio renders' goal (goal.blend -> assets/goal.glb, tools/webdemo/export_goal_glb.py), scaled and placed as
-// teaser_render.py add_goal: regulation mouth plus ~0.12 m posts, depth scaled by the mean of the two, mouth on the goal
-// line, net behind it; near-white materials as the renders (post 0.97 coat, net 0.92, dark 0.90). Falls back to addGoal.
+// The studio renders' goal (goal.blend -> assets/goal.glb, tools/webdemo/export_goal_glb.py), near-white materials as
+// the renders (post 0.97 coat, net 0.92, dark 0.90). Scaled on its MEASURED woodwork, not its bounding box: the mesh is
+// metric, its posts' inner edges are at x = +-3.526 m and the crossbar's underside at z = 2.306 m (0.13 m woodwork, post
+// centres at y = -0.633), while a wider top-back bar makes the box 9.2 m wide. Box scaling (add_goal's) drew a ~5.8 m
+// mouth against the 7.32 m goal check, so wide shots counted as goals. Now the inner mouth is exactly GOAL_W x GOAL_H
+// (the check's numbers) with the posts on the goal line. Falls back to addGoal.
+const GOAL_MESH = { innerHalfW: 3.526, innerH: 2.306, postY: -0.633 };
 new GLTFLoader().load(new URL('../assets/goal.glb', import.meta.url).href, (gl) => {
-  const src = gl.scene, box = new THREE.Box3().setFromObject(src), lo = box.min, hi = box.max;
-  const sx = (GOAL_W + 0.24) / (hi.x - lo.x), sz = (GOAL_H + 0.12) / (hi.z - lo.z), sy = 0.5 * (sx + sz), cx = 0.5 * (lo.x + hi.x);
+  const src = gl.scene, M = GOAL_MESH;
+  const sx = (GOAL_W / 2) / M.innerHalfW, sz = GOAL_H / M.innerH, sy = 0.5 * (sx + sz);
   const mats = {
     GoalPostWhite: new THREE.MeshPhysicalMaterial({ color: new THREE.Color().setRGB(0.97, 0.97, 0.975), roughness: 0.25, clearcoat: 0.5 }),
     GoalPostGrey: new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(0.92, 0.92, 0.93), roughness: 0.5, side: THREE.DoubleSide }),
@@ -155,7 +159,7 @@ new GLTFLoader().load(new URL('../assets/goal.glb', import.meta.url).href, (gl) 
     const r = m.map((mm) => mats[mm.name] || mats.GoalPostWhite); o.material = Array.isArray(o.material) ? r : r[0]; } });
   for (const [gx, dir] of [[GOAL_X, 1], [X_FAR, -1]]) {   // local +y (into the net) -> +x * dir
     const g = new THREE.Group(), inner = src.clone(true);
-    inner.scale.set(sx, sy, sz); inner.position.set(-cx * sx, -lo.y * sy, -lo.z * sz); g.add(inner);
+    inner.scale.set(sx, sy, sz); inner.position.set(0, -M.postY * sy, 0); g.add(inner);   // post centres on the goal line
     g.rotation.z = -dir * Math.PI / 2; g.position.set(gx, 0, 0); scene.add(g);
   }
 }, undefined, (e) => { console.warn('goal.glb', e); addGoal(GOAL_X, 1); addGoal(X_FAR, -1); });

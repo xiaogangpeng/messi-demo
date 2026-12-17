@@ -107,6 +107,13 @@ export class Controller {
     return { qpos, qvel };
   }
 
+  // Free-play start: the offball idle stand (assets/init_states.json 'stand'), student only, holding its heading
+  resetStand(state) {
+    this.reset(state, 'offball');
+    const h = this.sensors().heading;
+    this.off = { mode: 'idle', dir: [Math.cos(h), Math.sin(h)], speed: 0, face: [Math.cos(h), Math.sin(h)] };
+  }
+
   // Native shoot episode (penalty mode): the shoot source phase from a shoot-host reset with a launch command
   // {vel: world m/s, foot 0 right | 1 left, technique 0 instep | 1 inside}, exactly as ShootSkillEnv runs it.
   startShot(state, cmd) {

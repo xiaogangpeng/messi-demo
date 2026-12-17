@@ -125,11 +125,22 @@ function shootPenalty({ speed: v, azDeg, elDeg }) {
   pen.aiming = false; paused = false;
 }
 function newAttempt(reason) { prevBallX = null; if (mode === 'penalty') setupPenalty(reason); else resetScene('dribble', reason); }
+// Free play starts from the fixed offball stand (init_states 'stand') on the centre spot, facing the goal, with the ball
+// static STAND_BALL m in front: a key towards the ball hands over to dribble, Space runs in and shoots (both 16/16 for
+// 0.6-1.5 m, test/stand_start_eval.mjs). Exports without offball keep the old dribble-reset start.
+const STAND_BALL = 0.7;
 function resetScene(kind = 'dribble', reason = 'start') {
-  const list = inits[kind];
-  const k = Math.floor(Math.random() * list.length);
-  const pos = [GOAL_X - COURT_L / 2, (Math.random() * 2 - 1) * 1.5];
-  ctrl.reset(ctrl.placeState(list[k], pos, Math.atan2(-pos[1], GOAL_X - pos[0])), kind);
+  const pos = [GOAL_X - COURT_L / 2, 0];
+  if (eight && inits.stand && kind === 'dribble') {
+    const st = ctrl.placeState(inits.stand[0], pos, 0), a = spec.ball.root_qadr, v = spec.ball.root_dadr, r = spec.char.root_qadr;
+    st.qpos[a] = st.qpos[r] + STAND_BALL; st.qpos[a + 1] = st.qpos[r + 1]; st.qpos[a + 2] = BALL_R;
+    st.qpos[a + 3] = 1; st.qpos[a + 4] = 0; st.qpos[a + 5] = 0; st.qpos[a + 6] = 0; for (let k = 0; k < 6; k++) st.qvel[v + k] = 0;
+    ctrl.resetStand(st);
+  } else {
+    const list = inits[kind], k = Math.floor(Math.random() * list.length);
+    pos[1] = (Math.random() * 2 - 1) * 1.5;
+    ctrl.reset(ctrl.placeState(list[k], pos, Math.atan2(-pos[1], GOAL_X - pos[0])), kind);
+  }
   ctrl.adapter = adapterOn; lastDirT = 0; crossedAt = null; slowFor = 0;
   ctrl.onRespawn = () => resetScene('dribble', 'after the shot');
   post({ type: 'reset', reason });
